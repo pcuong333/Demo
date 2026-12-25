@@ -1,0 +1,22 @@
+# Dependencies & Build outputs
+node_modules/
+propvoice-ai/node_modules/
+propvoice-ai/dist/
+dist/
+*.tsbuildinfo
+
+# Environment & Secrets (NEVER commit API keys or real customer data)
+.env
+.env.*
+*.local
+
+# Office / PowerPoint temporary lock files
+~$*.pptx
+~$*.docx
+~$*.xlsx
+
+# OS & Editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
