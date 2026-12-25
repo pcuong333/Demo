@@ -15,6 +15,7 @@
 ---
 
 ## 2. Nhật ký thay đổi gần nhất
+- **[Codex]** Đưa `tests/` vào cấu hình TypeScript và thêm `@types/node` để IDE nhận đúng kiểu cho bộ test. Đã xác minh hết 5 lỗi kiểu, 12/12 test đạt và build thành công. Khi lấy commit này ở máy khác, chạy `npm.cmd ci` trong `propvoice-ai` để đồng bộ dependency.
 - **2026-12-25 15:32 — [Antigravity]:** Tạo `AGENTS.md`, `HANDOFF.md`, `.gitignore` và khởi tạo Git local gắn remote `https://github.com/pcuong333/Demo.git` để đồng bộ làm việc giữa Antigravity và Codex.
 - **2026-12-25 15:19 — [Codex]:** Sửa lỗi ảo giác (hallucination) khi ghi âm 3 giây im lặng trong `propvoice-ai/src/services/geminiAudio.ts` (thêm `hasAudibleSignal`, tách 2 bước ASR không nhồi KB vào bước chép lời, thêm `validateTranscript` chặn mốc `end_sec > durationSec`, chặn `transaction_type = UNKNOWN`) và bổ sung 2 unit test mới trong `tests/guardrails.test.ts` (tổng 12 test).
 - **2026-12-25 10:20 — [Antigravity]:** Dựng lại `docs/PropVoice_AI_Slide_Tuan1_ReviewGate_ChinhSua.pptx` giữ nguyên toàn bộ nội dung chỉnh sửa Review Gate và sửa hết lỗi tràn chữ/font ở 7 slide; xóa bản pptx cũ.
