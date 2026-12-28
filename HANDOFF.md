@@ -1,6 +1,6 @@
 # HANDOFF.md — Trạng thái bàn giao giữa Antigravity & Codex
 
-> **Cập nhật lần cuối:** 2026-12-25 15:32 (GMT+7) — bởi **Antigravity**  
+> **Cập nhật lần cuối:** 2026-12-28 10:30 (GMT+7) — bởi **Antigravity**  
 > **Repo:** `C:\Users\Admin\OneDrive\Desktop\Demo\` (`https://github.com/pcuong333/Demo.git`)
 
 ---
@@ -15,6 +15,11 @@
 ---
 
 ## 2. Nhật ký thay đổi gần nhất
+- **2026-12-28 10:30 — [Antigravity]:** Hoàn tất 5 hạng mục từ đợt review ngày 28/12:
+  1. `propvoice-ai/src/components/ContractPreview.tsx`: Chặn cả `In / Lưu PDF` và `Tải bản nháp (.doc)` (disable + guard) khi còn `blockingErrors` từ KB Rule Engine; sửa lỗi `inlineInput` biến mất sau ký tự đầu (giữ `<input>` ổn định khi đang gõ + thay `<input>` bằng text thuần khi xuất `.doc`); thêm dropdown chọn `Pipeline CRM` tách khỏi việc ép `Đã chốt`.
+  2. `propvoice-ai/src/components/ReviewWorkspace.tsx`: Chỉ hiện/cho phép nút `Nâng cấp giọng mẫu (Gemini TTS)` với `session.origin === 'SAMPLE_MOCK'`, bảo toàn tuyệt đối audio ghi âm gốc cho phiên `REAL_AI`.
+  3. `propvoice-ai/src/services/geminiAudio.ts`: Bổ sung regex chặn câu phủ định/do dự (`chưa`, `không`, `khoan`, `để... suy nghĩ/bàn thêm`...) và câu hỏi có chứa từ `"chốt"` trong `normalizeExtractedField`; thêm unit test bao phủ tại `tests/guardrails.test.ts`.
+  4. `propvoice-ai/src/App.tsx`: Tách `handleCommitSession(nextStage)` để không tự động ép `stage: 'Đã chốt'` khi lưu bản nháp vào CRM; ghi rõ thay đổi pipeline trong `audit_logs`.
 - **2026-12-28 — [Codex]** Rà soát logic ghi âm, đồng thuận, lưu CRM và xuất nháp theo PRD.
 - **[Codex]** Đưa `tests/` vào cấu hình TypeScript và thêm `@types/node` để IDE nhận đúng kiểu cho bộ test. Đã xác minh hết 5 lỗi kiểu, 12/12 test đạt và build thành công. Khi lấy commit này ở máy khác, chạy `npm.cmd ci` trong `propvoice-ai` để đồng bộ dependency.
 - **2026-12-25 15:32 — [Antigravity]:** Tạo `AGENTS.md`, `HANDOFF.md`, `.gitignore` và khởi tạo Git local gắn remote `https://github.com/pcuong333/Demo.git` để đồng bộ làm việc giữa Antigravity và Codex.
@@ -25,15 +30,19 @@
 ---
 
 ## 3. Trạng thái kiểm chứng (Verified)
-- Review ngày 28/12 dựa trên mã nguồn. Chưa chạy lại giao diện hoặc Gemini trên micro thật trong lượt này.
-- `propvoice-ai`: **`npm.cmd test` → 12/12 PASS** (đã chạy lúc 2026-12-25 15:32).
+- **2026-12-28 10:30 — [Antigravity]:**
+  - `propvoice-ai`: **`npm.cmd test` → 13/13 PASS** (bao gồm test mới cho câu phủ định & câu hỏi chứa từ "chốt").
+  - `propvoice-ai`: **`npm.cmd run build` (`tsc && vite build`) → PASS (0 lỗi)**.
+  - *Chưa xác minh trực tiếp trên trình duyệt:* Chưa bấm thử trực tiếp thao tác in PDF / tải `.doc` / gõ inline trên browser UI và chưa test micro thật trong lượt này.
 - `docs/PropVoice_AI_Slide_Tuan1_ReviewGate_ChinhSua.pptx`: 10/10 slide đã kiểm tra ảnh render trực quan, 0 tràn khung.
 
 ---
 
 ## 4. Hạn chế đã biết & Việc tiếp theo (Next Steps)
-- Ưu tiên chặn cả in/tải khi có lỗi KB, giữ audio gốc khi đối chiếu và kiểm tra câu phủ định/câu hỏi có từ “chốt”. Sau đó tách lưu CRM khỏi chốt giao dịch và sửa ô nhập biến mất sau ký tự đầu. Chức năng đề xuất: lưu ghi chú tư vấn khi chưa xác định mua/thuê.
-1. **Tinh chỉnh ngưỡng lọc nhiễu nền `hasAudibleSignal` (ưu tiên thấp/trung bình):**
+1. **Lượt tiếp theo (đề xuất cho Codex review + triển khai):**
+   - Review nhanh commit `[Antigravity]` mới nhất (5 sửa đổi ở trên).
+   - Triển khai tính năng đề xuất: **Lưu ghi chú tư vấn khi chưa xác định Mua/Thuê (`transaction_type = UNKNOWN`)** thay vì ném lỗi bỏ kết quả trong `geminiAudio.ts`.
+2. **Tinh chỉnh ngưỡng lọc nhiễu nền `hasAudibleSignal` (ưu tiên thấp/trung bình):**
    - Hiện ngưỡng trong `propvoice-ai/src/services/geminiAudio.ts` là `energy / frame > 0.000001` (~`-60 dBFS`), có thể vẫn cho tiếng quạt/nhiễu nền micro laptop đi qua bước lọc cục bộ trước khi bị chặn ở bước Gemini. Nên test thực tế với micro người dùng và cân nhắc tinh chỉnh nếu cần.
 2. **Sprint 2 — Thu thập & chạy Eval trên ~10 hội thoại thật (`TC-04` → `TC-10`):**
    - Lưu file test + transcript chuẩn + kết quả đo từng trường (mã căn, giá, chiết khấu, CCCD) vào `docs/eval_report_propvoice_ai.md`.

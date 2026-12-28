@@ -17,6 +17,8 @@ const VALID_AGREEMENTS: AgreementStatus[] = [
 ];
 
 const CONFIRMATION_CUE_REGEX = /(chốt|đồng ý|nhất trí|ok\b|okay|được đấy|lấy căn|đặt cọc|ký luôn|đứng tên)/i;
+const NEGATION_OR_HESITATION_REGEX = /(chưa|không|chẳng|đừng|khoan|tạm thời chưa|chưa chắc|để.{0,20}(suy nghĩ|xem lại|hỏi lại|bàn lại|bàn thêm))/i;
+const QUESTION_CUE_REGEX = /(\?|\b(à|hả|phải không|được không|có được không|bao nhiêu|thế nào|nhỉ|chứ)\s*\??$)/i;
 
 /**
  * Chuẩn hóa nguồn chứng cứ & mức đồng thuận cho kết quả trích xuất từ AI thật.
@@ -68,10 +70,13 @@ export function normalizeExtractedField<T>(
       inferredAgreement = 'proposed_by_sales';
     }
   } else if (inferredAgreement === 'agreed' && inferredSource !== 'crm_existing') {
-    // Chỉ cho phép "agreed" khi có câu chứng cứ thực sự của khách và không phải câu hỏi đơn thuần
+    // Chỉ cho phép "agreed" khi có câu chứng cứ thực sự của khách, có tín hiệu xác nhận,
+    // KHÔNG chứa phủ định/do dự và KHÔNG phải câu hỏi (kể cả câu hỏi có từ "chốt")
     const text = seg?.text.trim() || '';
-    const isPureQuestion = text.endsWith('?') && !CONFIRMATION_CUE_REGEX.test(text);
-    if (!isCustomerEvidence || isPureQuestion) {
+    const hasNegation = NEGATION_OR_HESITATION_REGEX.test(text);
+    const isQuestion = text.endsWith('?') || QUESTION_CUE_REGEX.test(text);
+    const hasConfirmCue = CONFIRMATION_CUE_REGEX.test(text);
+    if (!isCustomerEvidence || hasNegation || isQuestion || !hasConfirmCue) {
       inferredAgreement = 'unconfirmed';
     }
   }

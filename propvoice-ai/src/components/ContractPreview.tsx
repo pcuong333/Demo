@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Download, Printer, AlertTriangle, ShieldAlert } from 'lucide-react';
 import { Customer, ExtractionSession } from '../types';
 import { INVENTORY_UNITS, PROJECT_NAME, SALES_POLICIES } from '../data/knowledgeBase';
@@ -10,8 +10,10 @@ interface Props {
   customer: Customer;
   onUpdateSession: (updated: ExtractionSession) => void;
   onBackToReview: () => void;
-  onCommit: () => void;
+  onCommit: (nextStage: Customer['stage']) => void;
 }
+
+const PIPELINE_STAGES: Customer['stage'][] = ['Mới', 'Đang tư vấn', 'Sắp chốt cọc', 'Đã chốt'];
 
 export const ContractPreview: React.FC<Props> = ({
   session,
@@ -22,9 +24,21 @@ export const ContractPreview: React.FC<Props> = ({
 }) => {
   const missingFields = countMissingFields(session);
   const blockingErrors = runDeterministicPolicyChecks(session).filter((a) => a.severity === 'error');
+  const hasBlockingErrors = blockingErrors.length > 0;
   const c = session.common_fields;
   const s = session.sale_fields;
   const r = session.rent_fields;
+
+  // Giữ danh sách các ô đang được nhập inline để không biến mất sau ký tự đầu tiên
+  const [inlineEditableKeys, setInlineEditableKeys] = useState<Record<string, boolean>>({});
+  const [selectedStage, setSelectedStage] = useState<Customer['stage']>(() =>
+    customer.stage === 'Mới' ? 'Đang tư vấn' : customer.stage
+  );
+
+  useEffect(() => {
+    setInlineEditableKeys({});
+    setSelectedStage(customer.stage === 'Mới' ? 'Đang tư vấn' : customer.stage);
+  }, [session.session_id, customer.id]);
 
   const now = new Date();
   const dd = String(now.getDate()).padStart(2, '0');
@@ -45,27 +59,53 @@ export const ContractPreview: React.FC<Props> = ({
       ? Math.round(s.listed_price_vnd.value * (1 - Number(s.discount_percent.value ?? 0) / 100))
       : null);
 
+  const alertBlockingErrors = (actionLabel: string) => {
+    alert(
+      `Không thể ${actionLabel} vì còn ${blockingErrors.length} lỗi quy tắc nghiệp vụ KB:\n- ${blockingErrors
+        .map((e) => e.message)
+        .join('\n- ')}\n\nVui lòng quay lại màn Review để điều chỉnh trước.`
+    );
+  };
+
   const handleConfirmClick = () => {
-    if (blockingErrors.length > 0) {
-      alert(
-        `Không thể xác nhận vì còn ${blockingErrors.length} lỗi quy tắc nghiệp vụ KB:\n- ${blockingErrors
-          .map((e) => e.message)
-          .join('\n- ')}\n\nVui lòng quay lại màn Review để điều chỉnh trước.`
-      );
+    if (hasBlockingErrors) {
+      alertBlockingErrors('xác nhận lưu CRM');
       return;
     }
     if (missingFields.length > 0) {
       const ok = window.confirm(
-        `Vẫn còn ${missingFields.length} trường bắt buộc chưa điền (${missingFields.join(', ')}).\nBạn vẫn muốn xác nhận lưu bản nháp lên CRM?`
+        `Vẫn còn ${missingFields.length} trường bắt buộc chưa điền (${missingFields.join(', ')}).\nBạn vẫn muốn xác nhận lưu bản nháp lên CRM (Pipeline: "${selectedStage}")?`
       );
       if (!ok) return;
     }
-    onCommit();
+    onCommit(selectedStage);
+  };
+
+  const handlePrint = () => {
+    if (hasBlockingErrors) {
+      alertBlockingErrors('in / lưu PDF bản nháp');
+      return;
+    }
+    window.print();
   };
 
   const handleDownloadWord = () => {
+    if (hasBlockingErrors) {
+      alertBlockingErrors('tải bản nháp (.doc)');
+      return;
+    }
     const contentEl = document.getElementById('contract-document-body');
     if (!contentEl) return;
+    // Clone DOM để thay thế các <input> inline bằng text thuần khi xuất file Word
+    const clonedEl = contentEl.cloneNode(true) as HTMLElement;
+    clonedEl.querySelectorAll('input').forEach((inp) => {
+      const span = document.createElement('span');
+      span.textContent = inp.value.trim() || inp.placeholder || '[Chưa bổ sung]';
+      span.style.fontWeight = 'bold';
+      inp.replaceWith(span);
+    });
+    clonedEl.querySelectorAll('.print-only-value').forEach((el) => el.remove());
+
     const html = `
       <html xmlns:o="urn:schemas-microsoft-com:office:office"
             xmlns:w="urn:schemas-microsoft-com:office:word"
@@ -77,7 +117,7 @@ export const ContractPreview: React.FC<Props> = ({
         th,td{border:1px solid #999;padding:6px 10px;text-align:left;}
         th{background:#f3f4f6;}
       </style>
-      </head><body>${contentEl.innerHTML}</body></html>`;
+      </head><body>${clonedEl.innerHTML}</body></html>`;
     const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -88,21 +128,49 @@ export const ContractPreview: React.FC<Props> = ({
   };
 
   const inlineInput = (
+    fieldKey: string,
     value: string | null,
     placeholder: string,
     onChange: (val: string) => void
-  ) =>
-    value ? (
-      <span className="font-semibold text-slate-900 bg-amber-50/80 px-1 rounded">{value}</span>
-    ) : (
-      <input
-        type="text"
-        value=""
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={`[Cần bổ sung: ${placeholder}]`}
-        className="inline-block min-w-[200px] border border-red-400 bg-red-50 text-red-700 placeholder:text-red-500 text-sm px-2 py-0.5 rounded font-sans focus:outline-none focus:ring-2 focus:ring-red-200"
-      />
+  ) => {
+    const isMissing = !value || value.trim() === '';
+    const keepInputOpen = isMissing || Boolean(inlineEditableKeys[fieldKey]);
+
+    if (!keepInputOpen) {
+      return (
+        <span
+          onClick={() => setInlineEditableKeys((prev) => ({ ...prev, [fieldKey]: true }))}
+          title="Bấm để chỉnh sửa nhanh trực tiếp"
+          className="font-semibold text-slate-900 bg-amber-50/80 hover:bg-amber-100 px-1 rounded cursor-pointer transition"
+        >
+          {value}
+        </span>
+      );
+    }
+
+    return (
+      <>
+        <input
+          type="text"
+          value={value ?? ''}
+          onFocus={() => setInlineEditableKeys((prev) => ({ ...prev, [fieldKey]: true }))}
+          onChange={(e) => {
+            setInlineEditableKeys((prev) => ({ ...prev, [fieldKey]: true }));
+            onChange(e.target.value);
+          }}
+          placeholder={`[Cần bổ sung: ${placeholder}]`}
+          className={`no-print inline-block min-w-[220px] border text-sm px-2 py-0.5 rounded font-sans focus:outline-none focus:ring-2 ${
+            isMissing
+              ? 'border-red-400 bg-red-50 text-red-700 placeholder:text-red-500 focus:ring-red-200'
+              : 'border-emerald-400 bg-emerald-50/70 text-slate-900 font-semibold focus:ring-emerald-200'
+          }`}
+        />
+        <span className="print-only-value hidden print:inline font-semibold text-slate-900">
+          {value?.trim() || `[Chưa bổ sung: ${placeholder}]`}
+        </span>
+      </>
     );
+  };
 
   return (
     <div className="space-y-4">
@@ -123,25 +191,60 @@ export const ContractPreview: React.FC<Props> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs">
+            <span className="font-semibold text-slate-600">Pipeline CRM:</span>
+            <select
+              value={selectedStage}
+              onChange={(e) => setSelectedStage(e.target.value as Customer['stage'])}
+              className="bg-transparent font-bold text-slate-800 focus:outline-none cursor-pointer"
+              title="Chọn trạng thái pipeline sẽ cập nhật khi lưu CRM (tách khỏi việc tự động đánh dấu Đã chốt)"
+            >
+              {PIPELINE_STAGES.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          </div>
           <button
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 px-3.5 py-2 rounded-lg transition"
+            type="button"
+            disabled={hasBlockingErrors}
+            onClick={handlePrint}
+            title={
+              hasBlockingErrors
+                ? 'Đang bị chặn do còn lỗi quy tắc nghiệp vụ KB — quay lại Review để sửa trước'
+                : 'In hoặc lưu PDF bản nháp'
+            }
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 px-3.5 py-2 rounded-lg transition disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <Printer className="w-4 h-4" /> In / Lưu PDF
           </button>
           <button
+            type="button"
+            disabled={hasBlockingErrors}
             onClick={handleDownloadWord}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 px-3.5 py-2 rounded-lg transition"
-            title="Tải file bản nháp định dạng HTML tương thích Word (.doc)"
+            title={
+              hasBlockingErrors
+                ? 'Đang bị chặn do còn lỗi quy tắc nghiệp vụ KB — quay lại Review để sửa trước'
+                : 'Tải file bản nháp định dạng HTML tương thích Word (.doc)'
+            }
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 px-3.5 py-2 rounded-lg transition disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <Download className="w-4 h-4" /> Tải bản nháp (.doc)
           </button>
           <button
+            type="button"
+            disabled={hasBlockingErrors}
             onClick={handleConfirmClick}
-            className="inline-flex items-center gap-2 text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg shadow-sm transition"
+            title={
+              hasBlockingErrors
+                ? 'Đang bị chặn do còn lỗi quy tắc nghiệp vụ KB — quay lại Review để sửa trước'
+                : 'Lưu bản nháp lên CRM theo trạng thái Pipeline đã chọn'
+            }
+            className="inline-flex items-center gap-2 text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg shadow-sm transition disabled:opacity-45 disabled:cursor-not-allowed"
           >
             <CheckCircle2 className="w-4 h-4" />
-            {session.committed ? 'Cập nhật lại CRM' : 'Xác nhận lưu CRM & Xuất bản nháp'}
+            {session.committed ? 'Cập nhật lại CRM' : 'Lưu bản nháp vào CRM'}
           </button>
         </div>
       </div>
@@ -229,37 +332,49 @@ export const ContractPreview: React.FC<Props> = ({
                 </p>
                 <p>
                   Họ và tên:{' '}
-                  {inlineInput(c.customer_name.value, 'Họ tên khách hàng', (val) =>
+                  {inlineInput('customer_name', c.customer_name.value, 'Họ tên khách hàng', (val) =>
                     onUpdateSession({
                       ...session,
-                      common_fields: { ...c, customer_name: { ...c.customer_name, value: val, status: 'filled' } },
+                      common_fields: {
+                        ...c,
+                        customer_name: { ...c.customer_name, value: val.trim() ? val : null, status: val.trim() ? 'filled' : 'missing' },
+                      },
                     })
                   )}
                 </p>
                 <p>
                   Số điện thoại:{' '}
-                  {inlineInput(c.phone.value, 'Số điện thoại', (val) =>
+                  {inlineInput('phone', c.phone.value, 'Số điện thoại', (val) =>
                     onUpdateSession({
                       ...session,
-                      common_fields: { ...c, phone: { ...c.phone, value: val, status: 'filled' } },
+                      common_fields: {
+                        ...c,
+                        phone: { ...c.phone, value: val.trim() ? val : null, status: val.trim() ? 'filled' : 'missing' },
+                      },
                     })
                   )}
                 </p>
                 <p>
                   Số CCCD/CMND:{' '}
-                  {inlineInput(c.id_number_cccd.value, 'Số CCCD (12 chữ số)', (val) =>
+                  {inlineInput('id_number_cccd', c.id_number_cccd.value, 'Số CCCD (12 chữ số)', (val) =>
                     onUpdateSession({
                       ...session,
-                      common_fields: { ...c, id_number_cccd: { ...c.id_number_cccd, value: val, status: 'filled' } },
+                      common_fields: {
+                        ...c,
+                        id_number_cccd: { ...c.id_number_cccd, value: val.trim() ? val : null, status: val.trim() ? 'filled' : 'missing' },
+                      },
                     })
                   )}
                 </p>
                 <p>
                   Địa chỉ thường trú:{' '}
-                  {inlineInput(c.address.value, 'Địa chỉ thường trú', (val) =>
+                  {inlineInput('address', c.address.value, 'Địa chỉ thường trú', (val) =>
                     onUpdateSession({
                       ...session,
-                      common_fields: { ...c, address: { ...c.address, value: val, status: 'filled' } },
+                      common_fields: {
+                        ...c,
+                        address: { ...c.address, value: val.trim() ? val : null, status: val.trim() ? 'filled' : 'missing' },
+                      },
                     })
                   )}
                 </p>
@@ -359,10 +474,13 @@ export const ContractPreview: React.FC<Props> = ({
                 <div className="space-y-1.5">
                   <p>
                     <strong>4.1. Ngày dự kiến ký Hợp đồng Mua bán (HĐMB):</strong>{' '}
-                    {inlineInput(s.expected_sign_date.value, 'Ngày ký HĐMB', (val) =>
+                    {inlineInput('expected_sign_date', s.expected_sign_date.value, 'Ngày ký HĐMB', (val) =>
                       onUpdateSession({
                         ...session,
-                        sale_fields: { ...s, expected_sign_date: { ...s.expected_sign_date, value: val, status: 'filled' } },
+                        sale_fields: {
+                          ...s,
+                          expected_sign_date: { ...s.expected_sign_date, value: val.trim() ? val : null, status: val.trim() ? 'filled' : 'missing' },
+                        },
                       })
                     )}
                   </p>
@@ -388,10 +506,13 @@ export const ContractPreview: React.FC<Props> = ({
                   </p>
                   <p>
                     <strong>3.2. Ngày bàn giao nhận nhà:</strong>{' '}
-                    {inlineInput(r.handover_date.value, 'Ngày bàn giao', (val) =>
+                    {inlineInput('handover_date', r.handover_date.value, 'Ngày bàn giao', (val) =>
                       onUpdateSession({
                         ...session,
-                        rent_fields: { ...r, handover_date: { ...r.handover_date, value: val, status: 'filled' } },
+                        rent_fields: {
+                          ...r,
+                          handover_date: { ...r.handover_date, value: val.trim() ? val : null, status: val.trim() ? 'filled' : 'missing' },
+                        },
                       })
                     )}
                   </p>

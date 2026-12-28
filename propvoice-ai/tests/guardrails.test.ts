@@ -112,6 +112,32 @@ test('Agreement Normalization: xác minh speaker_role, hạ câu hỏi/lời Sal
   assert.equal(f5.agreement_status, 'agreed');
 });
 
+test('Agreement Normalization: chặn câu phủ định và câu hỏi có chứa từ "chốt" không bị gán nhầm agreed', () => {
+  const segs: TranscriptSegment[] = [
+    { id: 's_neg_chot', speaker_raw: 'SPK_2', speaker_role: 'CUSTOMER_1', speaker_label: 'Khách', start_sec: 0, end_sec: 5, text: 'Anh chưa chốt căn này đâu, để về bàn thêm với vợ.' },
+    { id: 's_neg_agree', speaker_raw: 'SPK_2', speaker_role: 'CUSTOMER_1', speaker_label: 'Khách', start_sec: 6, end_sec: 10, text: 'Không đồng ý mức giá 3 tỷ rưỡi này nhé.' },
+    { id: 's_q_chot', speaker_raw: 'SPK_2', speaker_role: 'CUSTOMER_1', speaker_label: 'Khách', start_sec: 11, end_sec: 16, text: 'Căn này chốt luôn hôm nay có được không em?' },
+    { id: 's_q_no_mark', speaker_raw: 'SPK_2', speaker_role: 'CUSTOMER_1', speaker_label: 'Khách', start_sec: 17, end_sec: 21, text: 'Chốt giá này thì có chiết khấu thêm được không' },
+    { id: 's_neutral', speaker_raw: 'SPK_2', speaker_role: 'CUSTOMER_1', speaker_label: 'Khách', start_sec: 22, end_sec: 26, text: 'Anh thấy căn S2.05-1208 cũng tạm.' },
+  ];
+  const segById = new Map(segs.map((s) => [s.id, s]));
+
+  for (const id of ['s_neg_chot', 's_neg_agree', 's_q_chot', 's_q_no_mark', 's_neutral']) {
+    const res = normalizeExtractedField(
+      {
+        value: 'S2.05-1208',
+        status: 'review',
+        confidence: 0.9,
+        evidence_seg_id: id,
+        source_type: 'transcript_customer_confirmed',
+        agreement_status: 'agreed',
+      },
+      segById
+    );
+    assert.equal(res.agreement_status, 'unconfirmed', `Phải hạ ${id} xuống unconfirmed`);
+  }
+});
+
 test('Rule Engine: chặn (error) khi căn đang ở trạng thái "Đang giữ chỗ" (S2.06-0904)', () => {
   const sess = cloneSession(SAMPLE_SALE_SESSION);
   sess.common_fields.unit_code.value = 'S2.06-0904';

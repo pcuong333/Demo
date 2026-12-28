@@ -150,6 +150,10 @@ export const ReviewWorkspace: React.FC<Props> = ({
 
   const handleUpgradeVoice = async () => {
     setTtsError(null);
+    // Bảo vệ audio ghi âm thật: tuyệt đối không ghi đè audio gốc của phiên REAL_AI bằng giọng TTS tổng hợp
+    if (session.origin !== 'SAMPLE_MOCK') {
+      return;
+    }
     if (!apiKey.trim()) {
       onOpenSettings();
       return;
@@ -608,22 +612,28 @@ export const ReviewWorkspace: React.FC<Props> = ({
                   className="w-full h-9"
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2 mt-2">
-                  <button
-                    type="button"
-                    disabled={isGeneratingTts}
-                    onClick={handleUpgradeVoice}
-                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2.5 py-1 rounded-lg transition disabled:opacity-60"
-                  >
-                    {isGeneratingTts ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" /> {ttsProgress || 'Đang tạo...'}
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="w-3.5 h-3.5" /> Nâng cấp giọng người thật (Gemini TTS)
-                      </>
-                    )}
-                  </button>
+                  {session.origin === 'SAMPLE_MOCK' ? (
+                    <button
+                      type="button"
+                      disabled={isGeneratingTts}
+                      onClick={handleUpgradeVoice}
+                      className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2.5 py-1 rounded-lg transition disabled:opacity-60"
+                    >
+                      {isGeneratingTts ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" /> {ttsProgress || 'Đang tạo...'}
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="w-3.5 h-3.5" /> Nâng cấp giọng mẫu (Gemini TTS)
+                        </>
+                      )}
+                    </button>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                      <ShieldCheck className="w-3.5 h-3.5" /> Audio ghi âm gốc (bảo toàn để đối chiếu)
+                    </span>
+                  )}
                   {session.audio_url.startsWith('blob:') && (
                     <a
                       href={session.audio_url}

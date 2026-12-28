@@ -130,8 +130,10 @@ export default function App() {
     }
   };
 
-  const handleCommitSession = () => {
+  const handleCommitSession = (nextStage?: Customer['stage']) => {
     if (!activeSession) return;
+    const targetStage: Customer['stage'] =
+      nextStage || (selectedCustomer.stage === 'Mới' ? 'Đang tư vấn' : selectedCustomer.stage);
     const now = new Date();
     const committedAt = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
     const updatedSess: ExtractionSession = {
@@ -145,9 +147,9 @@ export default function App() {
           timestamp: committedAt,
           actor: selectedCustomer.assigned_sales,
           action: 'commit',
-          field_label: 'Xác nhận lưu CRM & Xuất bản nháp',
-          old_value: activeSession.committed ? 'Đã lưu trước đó' : 'Bản nháp',
-          new_value: 'Đã xác nhận lưu CRM',
+          field_label: 'Lưu bản nháp vào CRM',
+          old_value: `Pipeline: ${selectedCustomer.stage}`,
+          new_value: `Đã lưu CRM (Pipeline: ${targetStage})`,
         },
         ...(activeSession.audit_logs || []),
       ],
@@ -158,12 +160,12 @@ export default function App() {
         if (c.id !== selectedCustomer.id) return c;
         return {
           ...c,
-          stage: 'Đã chốt',
+          stage: targetStage,
           sessions: c.sessions.map((s) => (s.session_id === updatedSess.session_id ? updatedSess : s)),
         };
       })
     );
-    showToast('Đã xác nhận lưu dữ liệu vào CRM và cập nhật trạng thái "Đã chốt"!');
+    showToast(`Đã lưu bản nháp vào CRM (Pipeline: "${targetStage}")!`);
   };
 
   const handleDeleteSession = (sessionId: string) => {
