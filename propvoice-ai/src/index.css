@@ -54,6 +54,7 @@
 .animate-wave-4 { animation: waveBar 0.8s ease-in-out 0.45s infinite; }
 
 @media print {
+  #contract-document-body[data-print-blocked="true"] { display: none !important; }
   body {
     background: #ffffff !important;
   }

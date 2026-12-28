@@ -7,7 +7,9 @@ import { ReviewWorkspace } from './components/ReviewWorkspace';
 import { ContractPreview } from './components/ContractPreview';
 import { KnowledgeBaseModal } from './components/KnowledgeBaseModal';
 import { SettingsModal } from './components/SettingsModal';
-import { processAudioWithGemini } from './services/geminiAudio';
+import { ConsultationNoteDialog } from './components/ConsultationNoteDialog';
+import { maskPiiInText } from './utils/formatters';
+import { ConsultationNoteDraft, processAudioWithGemini } from './services/geminiAudio';
 import { sanitizeCustomersForStorage } from './utils/storageSanitizer';
 
 type Screen = 'PROFILE' | 'REVIEW' | 'CONTRACT';
@@ -30,6 +32,7 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>('PROFILE');
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
 
+  const [note, setNote] = useState<ConsultationNoteDraft | null>(null);
   const [apiKey, setApiKey] = useState<string>(() => localStorage.getItem(STORAGE_APIKEY_KEY) || '');
   const [kbOpen, setKbOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -120,6 +123,10 @@ export default function App() {
         customer: selectedCustomer,
         durationSec,
       });
+      if (result.transaction_type === 'UNKNOWN') {
+        setNote(result);
+        return;
+      }
       upsertSession(selectedCustomer.id, result);
       setActiveSessionId(result.session_id);
       setScreen('REVIEW');
@@ -404,6 +411,24 @@ export default function App() {
         </div>
       )}
 
+      {note && (
+        <ConsultationNoteDialog
+          draft={note}
+          customerName={customers.find(c => c.id === note.customer_id)?.name || ''}
+          onCancel={() => setNote(null)}
+          onSave={(text) => {
+            const saved = maskPiiInText(text.trim()).masked;
+            if (!saved) return;
+            setCustomers(prev => prev.map(c => c.id === note.customer_id
+              ? { ...c, previous_notes: [saved, ...c.previous_notes] } : c));
+            setSelectedCustomerId(note.customer_id);
+            setActiveSessionId(null);
+            setScreen('PROFILE');
+            setNote(null);
+            showToast('Đã lưu ghi chú vào hồ sơ khách hàng.');
+          }}
+        />
+      )}
       {/* Modals */}
       <KnowledgeBaseModal open={kbOpen} onClose={() => setKbOpen(false)} />
       <SettingsModal

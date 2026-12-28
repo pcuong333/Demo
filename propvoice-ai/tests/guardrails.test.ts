@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { maskPiiInText } from '../src/utils/formatters';
 import { runDeterministicPolicyChecks } from '../src/utils/policyValidator';
 import { sanitizeCustomersForStorage } from '../src/utils/storageSanitizer';
-import { hasAudibleSignal, normalizeExtractedField, validateTranscript } from '../src/services/geminiAudio';
+import { makeConsultationNote, hasAudibleSignal, normalizeExtractedField, validateTranscript } from '../src/services/geminiAudio';
 import { SAMPLE_PII_SESSION, SAMPLE_RENT_SESSION, SAMPLE_SALE_SESSION } from '../src/data/sampleSessions';
 import { ExtractionSession, TranscriptSegment } from '../src/types';
 
@@ -105,6 +105,8 @@ test('Agreement Normalization: xác minh speaker_role, hạ câu hỏi/lời Sal
   // 4. AI trả agreed nhưng evidence_seg_id không tồn tại -> hạ xuống unconfirmed
   const f4 = normalizeExtractedField({ value: 'S2.05-1208', status: 'review', confidence: 0.9, evidence_seg_id: 'non_existent', agreement_status: 'agreed' }, segById);
   assert.equal(f4.agreement_status, 'unconfirmed');
+  const existing = normalizeExtractedField({ ...f4, source_type: 'crm_existing', agreement_status: 'agreed' }, segById);
+  assert.equal(existing.agreement_status, 'unconfirmed');
 
   // 5. Khách xác nhận rõ ràng (CUSTOMER_1 + câu chốt) + có evidence_seg_id hợp lệ -> giữ agreed
   const f5 = normalizeExtractedField({ value: 'S2.05-1208', status: 'review', confidence: 0.95, evidence_seg_id: 's_cust_ok', source_type: 'transcript_customer_confirmed', agreement_status: 'agreed' }, segById);
@@ -205,4 +207,14 @@ test('Ba giây im lặng, nền rất nhỏ hoặc một tiếng click chưa đ�
   assert.equal(hasAudibleSignal(samples, 16000), false);
   for (let i = 0; i < 3200; i++) samples[i] = 0.02 * Math.sin(i / 10);
   assert.equal(hasAudibleSignal(samples, 16000), true);
+});
+
+test('UNKNOWN giữ lời thoại đúng thứ tự và che CCCD trước khi duyệt ghi chú', () => {
+  const segment = SAMPLE_RENT_SESSION.segments[0];
+  const draft = makeConsultationNote('c1', [
+    { ...segment, text: 'Tôi cần hai phòng ngủ.' },
+    { ...segment, text: 'CCCD 001092045678. Cuối tuần gọi lại.' },
+  ]);
+  assert.deepEqual(draft, { customer_id: 'c1', transaction_type: 'UNKNOWN',
+    text: 'Tôi cần hai phòng ngủ.\nCCCD 0010******78. Cuối tuần gọi lại.' });
 });

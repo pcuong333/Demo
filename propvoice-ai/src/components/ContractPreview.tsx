@@ -276,6 +276,7 @@ export const ContractPreview: React.FC<Props> = ({
       {/* Formal Vietnamese Document Sheet */}
       <div
         id="contract-document-body"
+        data-print-blocked={hasBlockingErrors}
         className="print-only-contract bg-white rounded-xl border border-slate-200 shadow-sm max-w-4xl mx-auto p-8 sm:p-12 font-serif text-slate-900 leading-relaxed"
       >
         {/* Prototype Draft Watermark Banner */}

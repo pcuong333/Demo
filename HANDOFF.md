@@ -1,6 +1,6 @@
 # HANDOFF.md — Trạng thái bàn giao giữa Antigravity & Codex
 
-> **Cập nhật lần cuối:** 2026-12-28 10:30 (GMT+7) — bởi **Antigravity**  
+> **Cập nhật lần cuối:** 2026-12-28 — bởi **Codex**
 > **Repo:** `C:\Users\Admin\OneDrive\Desktop\Demo\` (`https://github.com/pcuong333/Demo.git`)
 
 ---
@@ -15,6 +15,7 @@
 ---
 
 ## 2. Nhật ký thay đổi gần nhất
+- **[Codex]** Review `1e287a2`: thêm CSS ẩn hợp đồng lỗi KB khi in trực tiếp từ trình duyệt; kiểm tra vai khách và bằng chứng đồng thuận cả với nguồn CRM. Với `UNKNOWN`, sau khi kiểm tra âm thanh và transcript, mở hộp duyệt lời thoại đã che CCCD. Sales sửa/lưu vào `previous_notes` của khách gốc hoặc bỏ qua; không tạo phiên hợp đồng hay đổi pipeline.
 - **2026-12-28 10:30 — [Antigravity]:** Hoàn tất 5 hạng mục từ đợt review ngày 28/12:
   1. `propvoice-ai/src/components/ContractPreview.tsx`: Chặn cả `In / Lưu PDF` và `Tải bản nháp (.doc)` (disable + guard) khi còn `blockingErrors` từ KB Rule Engine; sửa lỗi `inlineInput` biến mất sau ký tự đầu (giữ `<input>` ổn định khi đang gõ + thay `<input>` bằng text thuần khi xuất `.doc`); thêm dropdown chọn `Pipeline CRM` tách khỏi việc ép `Đã chốt`.
   2. `propvoice-ai/src/components/ReviewWorkspace.tsx`: Chỉ hiện/cho phép nút `Nâng cấp giọng mẫu (Gemini TTS)` với `session.origin === 'SAMPLE_MOCK'`, bảo toàn tuyệt đối audio ghi âm gốc cho phiên `REAL_AI`.
@@ -30,6 +31,7 @@
 ---
 
 ## 3. Trạng thái kiểm chứng (Verified)
+- **[Codex]** Từ `propvoice-ai` chạy `npm.cmd test` (14/14 đạt) và `npm.cmd run build` (đạt). Test bao phủ thứ tự câu và che CCCD trong ghi chú cùng trường hợp nguồn CRM thiếu bằng chứng. Chưa kiểm thử trình duyệt, Gemini trực tuyến hoặc micro thật.
 - **2026-12-28 10:30 — [Antigravity]:**
   - `propvoice-ai`: **`npm.cmd test` → 13/13 PASS** (bao gồm test mới cho câu phủ định & câu hỏi chứa từ "chốt").
   - `propvoice-ai`: **`npm.cmd run build` (`tsc && vite build`) → PASS (0 lỗi)**.
@@ -39,9 +41,7 @@
 ---
 
 ## 4. Hạn chế đã biết & Việc tiếp theo (Next Steps)
-1. **Lượt tiếp theo (đề xuất cho Codex review + triển khai):**
-   - Review nhanh commit `[Antigravity]` mới nhất (5 sửa đổi ở trên).
-   - Triển khai tính năng đề xuất: **Lưu ghi chú tư vấn khi chưa xác định Mua/Thuê (`transaction_type = UNKNOWN`)** thay vì ném lỗi bỏ kết quả trong `geminiAudio.ts`.
+1. **Kiểm tra thủ công trên trình duyệt:** Ghi hội thoại giả lập “Tôi cần hai phòng ngủ, cuối tuần gọi lại”. Khi phân loại UNKNOWN, thử bỏ qua, sau đó thử sửa và lưu; tải lại trang để kiểm tra lịch sử đúng khách và pipeline giữ nguyên. Với căn giữ chỗ, kiểm tra Ctrl+P không có nội dung hợp đồng. Thử gõ số điện thoại nhiều ký tự, tải Word và nghe câu gốc ở phiên REAL_AI.
 2. **Tinh chỉnh ngưỡng lọc nhiễu nền `hasAudibleSignal` (ưu tiên thấp/trung bình):**
    - Hiện ngưỡng trong `propvoice-ai/src/services/geminiAudio.ts` là `energy / frame > 0.000001` (~`-60 dBFS`), có thể vẫn cho tiếng quạt/nhiễu nền micro laptop đi qua bước lọc cục bộ trước khi bị chặn ở bước Gemini. Nên test thực tế với micro người dùng và cân nhắc tinh chỉnh nếu cần.
 2. **Sprint 2 — Thu thập & chạy Eval trên ~10 hội thoại thật (`TC-04` → `TC-10`):**

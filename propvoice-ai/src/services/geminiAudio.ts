@@ -1,3 +1,4 @@
+import { maskPiiInText } from '../utils/formatters';
 import { AgreementStatus, Customer, ExtractionSession, FieldSourceType, TraceableField, TranscriptSegment } from '../types';
 import { INVENTORY_UNITS, NORMALIZATION_RULES_TEXT, PROJECT_NAME, SALES_POLICIES } from '../data/knowledgeBase';
 
@@ -41,7 +42,7 @@ export function normalizeExtractedField<T>(
 
   const seg = field.evidence_seg_id ? segById.get(field.evidence_seg_id) : undefined;
   const isSalesEvidence = Boolean(seg && seg.speaker_role === 'SALES');
-  const isCustomerEvidence = Boolean(seg && seg.speaker_role !== 'SALES');
+  const isCustomerEvidence = Boolean(seg && /^CUSTOMER_[1-3]$/.test(seg.speaker_role));
 
   let inferredSource: FieldSourceType =
     field.source_type && VALID_SOURCES.includes(field.source_type)
@@ -69,7 +70,7 @@ export function normalizeExtractedField<T>(
     if (inferredAgreement === 'agreed') {
       inferredAgreement = 'proposed_by_sales';
     }
-  } else if (inferredAgreement === 'agreed' && inferredSource !== 'crm_existing') {
+  } else if (inferredAgreement === 'agreed') {
     // Chỉ cho phép "agreed" khi có câu chứng cứ thực sự của khách, có tín hiệu xác nhận,
     // KHÔNG chứa phủ định/do dự và KHÔNG phải câu hỏi (kể cả câu hỏi có từ "chốt")
     const text = seg?.text.trim() || '';
@@ -177,13 +178,27 @@ export function hasAudibleSignal(samples: Float32Array, sampleRate: number): boo
   return false;
 }
 
+export interface ConsultationNoteDraft {
+  transaction_type: 'UNKNOWN';
+  customer_id: string;
+  text: string;
+}
+
+export function makeConsultationNote(customerId: string, segments: TranscriptSegment[]): ConsultationNoteDraft {
+  return {
+    transaction_type: 'UNKNOWN',
+    customer_id: customerId,
+    text: segments.map(segment => maskPiiInText(segment.text).masked).join('\n'),
+  };
+}
+
 export async function processAudioWithGemini(params: {
   apiKey: string;
   audioBlob: Blob;
   audioName: string;
   customer: Customer;
   durationSec: number;
-}): Promise<ExtractionSession> {
+}): Promise<ExtractionSession | ConsultationNoteDraft> {
   const { apiKey, audioBlob, audioName, customer } = params;
   const decoder = new OfflineAudioContext(1, 1, 16000);
   let decoded: AudioBuffer;
@@ -263,8 +278,9 @@ CHỈ TRẢ VỀ JSON HỢP LỆ theo đúng cấu trúc sau:
 }`;
 
   const parsed = await requestJson(apiKey, [{ text: systemPrompt }]);
+  if (parsed.transaction_type === 'UNKNOWN') return makeConsultationNote(customer.id, segments);
   if (!['SALE', 'RENT'].includes(parsed.transaction_type)) {
-    throw new Error('Bản ghi chưa đủ thông tin để xác định giao dịch mua hoặc thuê. Chưa tạo bản nháp CRM.');
+    throw new Error('AI trả về loại giao dịch không hợp lệ. Vui lòng thử lại.');
   }
   const segById = new Map(segments.map((s) => [s.id, s]));
 
