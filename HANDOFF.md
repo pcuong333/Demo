@@ -1,6 +1,6 @@
 # HANDOFF.md — Trạng thái bàn giao giữa Antigravity & Codex
 
-> **Cập nhật lần cuối:** 2026-12-28 — bởi **Codex**
+> **Cập nhật lần cuối:** 2026-12-28 10:56 (GMT+7) — bởi **Antigravity**
 > **Repo:** `C:\Users\Admin\OneDrive\Desktop\Demo\` (`https://github.com/pcuong333/Demo.git`)
 
 ---
@@ -31,18 +31,17 @@
 ---
 
 ## 3. Trạng thái kiểm chứng (Verified)
-- **[Codex]** Từ `propvoice-ai` chạy `npm.cmd test` (14/14 đạt) và `npm.cmd run build` (đạt). Test bao phủ thứ tự câu và che CCCD trong ghi chú cùng trường hợp nguồn CRM thiếu bằng chứng. Chưa kiểm thử trình duyệt, Gemini trực tuyến hoặc micro thật.
-- **2026-12-28 10:30 — [Antigravity]:**
-  - `propvoice-ai`: **`npm.cmd test` → 13/13 PASS** (bao gồm test mới cho câu phủ định & câu hỏi chứa từ "chốt").
-  - `propvoice-ai`: **`npm.cmd run build` (`tsc && vite build`) → PASS (0 lỗi)**.
-  - *Chưa xác minh trực tiếp trên trình duyệt:* Chưa bấm thử trực tiếp thao tác in PDF / tải `.doc` / gõ inline trên browser UI và chưa test micro thật trong lượt này.
+- **2026-12-28 10:56 — [User + Antigravity] Kiểm thử trực tiếp trên trình duyệt (`http://localhost:5173/`):**
+  - **Ca `UNKNOWN` (micro + Gemini thật):** Pass — mở đúng hộp thoại duyệt ghi chú, sửa & lưu thành công vào *Lịch sử trao đổi trước đó* của đúng khách (`Nguyễn Văn Minh`), giữ nguyên `Pipeline: Đang tư vấn`, không tạo hợp đồng.
+  - **Ca chặn lỗi KB (`S2.06-0904`):** Pass — hiện khung đỏ `CHẶN XÁC NHẬN` (2 lỗi KB), khóa đủ 3 nút `In / Lưu PDF`, `Tải bản nháp (.doc)` và `Lưu bản nháp vào CRM`.
+  - **Ca nhập CCCD / Pipeline CRM (Mẫu 2):** Pass — nhập đủ 12 số CCCD (`030203022497`), chọn `Pipeline CRM: Sắp chốt cọc` tách rời khỏi `Đã chốt`, bật lại đủ 3 nút xuất/lưu khi không còn lỗi KB.
+- **[Codex]** Từ `propvoice-ai` chạy `npm.cmd test` (14/14 đạt) và `npm.cmd run build` (đạt). Test bao phủ thứ tự câu và che CCCD trong ghi chú cùng trường hợp nguồn CRM thiếu bằng chứng.
 - `docs/PropVoice_AI_Slide_Tuan1_ReviewGate_ChinhSua.pptx`: 10/10 slide đã kiểm tra ảnh render trực quan, 0 tràn khung.
 
 ---
 
 ## 4. Hạn chế đã biết & Việc tiếp theo (Next Steps)
-1. **Kiểm tra thủ công trên trình duyệt:** Ghi hội thoại giả lập “Tôi cần hai phòng ngủ, cuối tuần gọi lại”. Khi phân loại UNKNOWN, thử bỏ qua, sau đó thử sửa và lưu; tải lại trang để kiểm tra lịch sử đúng khách và pipeline giữ nguyên. Với căn giữ chỗ, kiểm tra Ctrl+P không có nội dung hợp đồng. Thử gõ số điện thoại nhiều ký tự, tải Word và nghe câu gốc ở phiên REAL_AI.
-2. **Tinh chỉnh ngưỡng lọc nhiễu nền `hasAudibleSignal` (ưu tiên thấp/trung bình):**
+1. **Tinh chỉnh ngưỡng lọc nhiễu nền `hasAudibleSignal` (ưu tiên thấp/trung bình):**
    - Hiện ngưỡng trong `propvoice-ai/src/services/geminiAudio.ts` là `energy / frame > 0.000001` (~`-60 dBFS`), có thể vẫn cho tiếng quạt/nhiễu nền micro laptop đi qua bước lọc cục bộ trước khi bị chặn ở bước Gemini. Nên test thực tế với micro người dùng và cân nhắc tinh chỉnh nếu cần.
 2. **Sprint 2 — Thu thập & chạy Eval trên ~10 hội thoại thật (`TC-04` → `TC-10`):**
    - Lưu file test + transcript chuẩn + kết quả đo từng trường (mã căn, giá, chiết khấu, CCCD) vào `docs/eval_report_propvoice_ai.md`.
